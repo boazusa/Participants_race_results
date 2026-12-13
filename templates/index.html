@@ -2,877 +2,520 @@
 Author: Boaz Bilgory
 Description: Web UI for configuring and running best race results analysis.
 Performance: Lightweight UI; heavy work is delegated to the Flask backend.
-*Created: 16/11/2025*  *Last update: 20/11/2025*
+*Created: 16/11/2025*  *Last update: 13/12/2026*
 -->
 <!DOCTYPE html>
-<html lang="he" dir="rtl">
+<html lang="en" data-bs-theme="light">
 <head>
     <meta charset="UTF-8">
-    <title>Best Race Results GUI</title>
-    <link rel="icon" type="image/svg+xml" sizes="32x32"
-      href="{{ url_for('static', filename='images/medal_icon.png') }}">
-    <link rel="stylesheet"
-          href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
-    <!-- Add Google Fonts for better typography -->
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Race Analyzer — Best Race Results</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/medal_icon.png') }}">
+
+    <!-- Apply saved theme before first paint (no flash) -->
+    <script>
+        (function () {
+            var t = localStorage.getItem("theme");
+            if (t !== "dark" && t !== "light") t = "light";
+            document.documentElement.setAttribute("data-bs-theme", t);
+        })();
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;700&display=swap" rel="stylesheet">
-
-    <!-- Add FontAwesome for icons -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Heebo:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-
-    <!-- Link to your custom CSS file -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
-    <style>
-        #loading {
-            display: none;
-            font-size: 20px;
-            margin-top: 15px;
-            color: #444;
-            text-align: center;
-        }
-        #loading-seconds {
-            font-weight: bold;
-            font-size: 1.4em;
-        }
-
-        .form-label {
-            font-weight: 700;
-            display: block;
-            text-align: left;
-        }
-
-        .form-control {
-            background-color: #e0e0e0;
-        }
-
-        .form-control::placeholder {
-            text-align: left;
-        }
-
-        .loading-step {
-            font-size: 0.9rem;
-            opacity: 0.5;
-        }
-
-        .loading-step.active {
-            font-weight: 600;
-            opacity: 1;
-        }
-
-        /* Theme styles */
-        /* body.theme-dark {
-            background-color: #121212 !important;
-            color: #f5f5f5;
-        }
-
-        body.theme-dark .form-control {
-            background-color: #3a3a3a;
-            color: #f5f5f5;
-            border-color: #555;
-        }
-
-        body.theme-dark .card {
-            background-color: #1e1e1e;
-            color: #f5f5f5;
-        }
-
-        body.theme-dark .table {
-            background-color: #1e1e1e !important;
-            color: #f5f5f5 !important;
-            border-color: #555 !important;
-        } */
-
-        body.theme-dark .table thead th {
-            background-color: #2f2f2f !important;
-            color: #f5f5f5 !important;
-            border-color: #555 !important;
-        }
-
-        body.theme-dark .table tbody td {
-            background-color: #1e1e1e !important;
-            color: #f5f5f5 !important;
-            border-color: #555 !important;
-        }
-
-        body.theme-dark .table-striped > tbody > tr:nth-of-type(odd) > * {
-            background-color: #2a2a2a !important;
-        }
-
-        body.theme-dark .table-striped > tbody > tr:nth-of-type(even) > * {
-            background-color: #1e1e1e !important;
-        }
-
-        body.theme-dark .btn-primary {
-            background-color: #0d6efd;
-            border-color: #0d6efd;
-        }
-
-        body.theme-dark .btn-outline-secondary {
-            color: #f5f5f5;
-            border-color: #6c757d;
-        }
-
-        {% if theme == "dark" %}
-        body.theme-dark #loading {
-            color: #f5f5f5;
-        }
-        {% endif %}
-
-        .age-presets {
-            display: flex;
-            gap: 10px;
-            margin-top: 15px;
-            margin-bottom: 15px;
-            flex-wrap: nowrap;
-        }
-
-        .preset-btn {
-            flex: 1;
-            padding: 8px 16px;
-            background-color: #6c757d;
-            color: white;
-            border: none;
-            border-radius: 5px;
-            cursor: pointer;
-            font-size: 14px;
-            transition: background-color 0.2s;
-        }
-
-        .preset-btn:hover {
-            background-color: #5a6268;
-        }
-
-        .preset-btn:active {
-            background-color: #495057;
-        }
-
-        #current-name {
-            margin-top: 10px;
-            font-size: 16px;
-            color: #007bff;
-            font-weight: 600;
-        }
-
-        .loading-participant {
-            margin-top: 15px;
-            font-size: 14px;
-            color: #666;
-            min-height: 40px;
-        }
-
-        #overlay-participant-name {
-            color: #007bff;
-            font-weight: 500;
-            font-size: 15px;
-        }
-
-        #overlay-participant-time {
-            color: #28a745;
-            font-weight: 600;
-            font-size: 16px;
-            margin-top: 5px;
-        }
-    </style>
-
-    <script>
-        {% if edit_data is defined %}
-        window.editData = {{ edit_data|tojson }};
-        {% else %}
-        window.editData = {};
-        {% endif %}
-    </script>
-
-    <script>
-        let loadingTimerInterval;
-        let loadingStartTime;
-        let overlayTimerInterval;
-        let overlayStartTime;
-        let progressInterval;
-
-        function setAgeRange(min, max) {
-            document.getElementById('min_age').value = min;
-            document.getElementById('max_age').value = max;
-        }
-
-        function setLoadingStep(stepNumber) {
-            const steps = [
-                document.getElementById("loading-step-1"),
-                document.getElementById("loading-step-2"),
-                document.getElementById("loading-step-3"),
-            ];
-
-            steps.forEach((el, index) => {
-                if (!el) return;
-                if (index === stepNumber - 1) {
-                    el.classList.add("active");
-                } else {
-                    el.classList.remove("active");
-                }
-            });
-        }
-
-        function startLoading() {
-            const overlay = document.getElementById("loading-overlay");
-            if (overlay) {
-                overlay.style.display = "flex";
-            }
-            const loadingEl = document.getElementById("loading");
-            const secondsEl = document.getElementById("loading-seconds");
-            const submitBtn = document.getElementById("submit-button");
-
-            // ⏱ Start overlay timer
-            overlayStartTime = Date.now();
-            overlayTimerInterval = setInterval(function () {
-                const elapsed = (Date.now() - overlayStartTime) / 1000;
-                const timeEl = document.getElementById("overlay-time");
-                if (timeEl) {
-                    timeEl.textContent = elapsed.toFixed(1);
-                }
-            }, 100);
-
-            if (loadingEl) {
-                loadingEl.style.display = "block";
-            }
-
-            if (submitBtn) {
-                submitBtn.disabled = true;
-                submitBtn.textContent = "...Running";
-            }
-
-            if (secondsEl) {
-                secondsEl.textContent = "0.0";
-                loadingStartTime = Date.now();
-                loadingTimerInterval = setInterval(function () {
-                    const elapsedSeconds = (Date.now() - loadingStartTime) / 1000;
-                    secondsEl.textContent = elapsedSeconds.toFixed(1);
-                }, 100);
-            }
-
-            // Start polling for progress
-            progressInterval = setInterval(function() {
-                fetch('/progress')
-                    .then(response => response.json())
-                    .then(data => {
-                        console.log('Progress data:', data);
-                        if (data.current_name) {
-                            const nameEl = document.getElementById("current-name");
-                            if (nameEl) {
-                                nameEl.textContent = "Processing: " + data.current_name;
-                            }
-
-                            // Parse name and time from the format "Name - Time" or "Name - No results"
-                            const parts = data.current_name.split(" - ");
-                            const name = parts[0];
-                            const time = parts.length > 1 ? parts[1] : "";
-
-                            console.log('Parsed - Name:', name, 'Time:', time);
-
-                            // Update regular loading display
-                            const timeEl = document.getElementById("current-time");
-                            if (timeEl) {
-                                if (time && time !== "No results" && time !== "Error") {
-                                    timeEl.textContent = time;
-                                    timeEl.style.color = "#28a745";
-                                } else if (time === "No results") {
-                                    timeEl.textContent = "No results";
-                                    timeEl.style.color = "#dc3545";
-                                } else if (time === "Error") {
-                                    timeEl.textContent = "Error";
-                                    timeEl.style.color = "#dc3545";
-                                } else {
-                                    timeEl.textContent = "";
-                                }
-                            }
-
-                            // Update overlay display
-                            const overlayNameEl = document.getElementById("overlay-participant-name");
-                            if (overlayNameEl) {
-                                overlayNameEl.textContent = name;
-                            }
-
-                            const overlayTimeEl = document.getElementById("overlay-participant-time");
-                            if (overlayTimeEl) {
-                                if (time && time !== "No results" && time !== "Error") {
-                                    overlayTimeEl.textContent = time;
-                                    overlayTimeEl.style.color = "#28a745"; // Green for valid times
-                                } else if (time === "No results") {
-                                    overlayTimeEl.textContent = "No results";
-                                    overlayTimeEl.style.color = "#dc3545"; // Red for no results
-                                } else if (time === "Error") {
-                                    overlayTimeEl.textContent = "Error";
-                                    overlayTimeEl.style.color = "#dc3545"; // Red for errors
-                                } else {
-                                    overlayTimeEl.textContent = "";
-                                }
-                            } else {
-                                console.log('overlayTimeEl not found!');
-                            }
-                        }
-                        if (data.step) {
-                            setLoadingStep(data.step);
-                        }
-                    })
-                    .catch(err => console.log('Progress poll error:', err));
-            }, 500);
-
-            // Show pseudo progress steps while processing
-            setLoadingStep(1);
-            setTimeout(function () { setLoadingStep(2); }, 1500);
-            setTimeout(function () { setLoadingStep(3); }, 3000);
-
-            let progress = 0;
-            const progressBar = document.getElementById("progress-fill");
-            const stepText = document.getElementById("overlay-step");
-
-            let overlayProgressInterval = setInterval(function () {
-
-                progress += 1;
-
-                if (progress <= 30) {
-                    stepText.textContent = "...Scraping participants";
-                } else if (progress <= 60) {
-                    stepText.textContent = "...Filtering runners";
-                } else {
-                    stepText.textContent = "...Calculating best results";
-                }
-
-                if (progressBar) {
-                    progressBar.style.width = progress + "%";
-                }
-
-                if (progress >= 100) progress = 0;
-
-            }, 300);
-        }
-
-        function applySavedTheme() {
-            let saved = localStorage.getItem("theme");
-
-            if (!saved) {
-                saved = "light";
-                localStorage.setItem("theme", "light");
-            }
-
-            console.log("Theme loaded:", saved);
-
-            document.documentElement.setAttribute("data-theme", saved);
-
-            const toggleBtn = document.getElementById("theme-toggle");
-            if (toggleBtn) {
-                // toggleBtn.textContent = saved === "dark" ? "Light mode" : "Dark mode";
-                // toggleBtn.textContent = saved === "dark" ? "☀️" : "🌙";
-                toggleBtn.innerHTML =
-                    saved === "dark"
-                        ? '<i class="fas fa-sun"></i>'
-                        : '<i class="fas fa-moon"></i>';
-            }
-        }
-
-        function toggleTheme() {
-            const current = document.documentElement.getAttribute("data-theme");
-            const newTheme = current === "dark" ? "light" : "dark";
-
-            document.documentElement.setAttribute("data-theme", newTheme);
-            localStorage.setItem("theme", newTheme);
-
-            const toggleBtn = document.getElementById("theme-toggle");
-            if (toggleBtn) {
-                // toggleBtn.textContent = newTheme === "dark" ? "Light mode" : "Dark mode";
-                // toggleBtn.textContent = newTheme === "dark" ? "☀️" : "🌙";
-                toggleBtn.innerHTML =
-                    newTheme === "dark"
-                        ? '<i class="fas fa-sun"></i>'
-                        : '<i class="fas fa-moon"></i>';
-            }
-        }
-    
-        document.addEventListener("DOMContentLoaded", function () {
-
-            const analysisDone = document.body.dataset.analysisDone === "true";
-
-            applySavedTheme();
-
-            const toggleBtn = document.getElementById("theme-toggle");
-            if (toggleBtn) {
-                toggleBtn.addEventListener("click", toggleTheme);
-            }
-
-            // 🔥 AUTO SCROLL ONLY AFTER RUN
-            if (analysisDone) {
-                const results = document.getElementById("top-results");
-                if (results) {
-                    setTimeout(function() {
-                        results.scrollIntoView({ behavior: "smooth", block: "start" });
-                    }, 300);
-                }
-            }
-
-            window.addEventListener("load", function () {
-                if (overlayTimerInterval) {
-                    clearInterval(overlayTimerInterval);
-                }
-            });
-
-            document.addEventListener("keydown", function (e) {
-                if (e.key === "Escape") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    return false;
-                }
-            }, true);
-
-            // Restore history state
-            const historySection = document.getElementById("history-section");
-            const historyToggleBtn = document.getElementById("history-toggle-btn");
-
-            if (historySection) {
-                const savedState = localStorage.getItem("historyCollapsed");
-
-                if (savedState === "true") {
-                    historySection.classList.add("collapsed");
-                    if (historyToggleBtn) {
-                        historyToggleBtn.innerHTML = "🔼 Show History";
-                    }
-                }
-            }
-
-            // 🔥 EDIT MODE HANDLING
-            const urlParams = new URLSearchParams(window.location.search);
-            const editId = urlParams.get('edit');
-
-            if (editId) {
-                populateFormFromEdit(editId);
-            }
-        });
-
-        function toggleHistory() {
-            const section = document.getElementById("history-section");
-            const btn = document.getElementById("history-toggle-btn");
-
-            if (!section) return;
-
-            const isCollapsed = section.classList.toggle("collapsed");
-
-            // History Button
-            btn.innerHTML = isCollapsed ? "🔼 Show History" : "🔽 Hide History";
-
-            // Save localStorage
-            localStorage.setItem("historyCollapsed", isCollapsed);
-        }
-
-        function cleanTime(t) {
-            if (!t) return "";
-            return t.replace("0 days ", "");
-        }
-
-        function populateFormFromEdit(editId) {
-            // Get edit data from page (passed from Flask)
-            const editData = window.editData || {};
-
-            if (!editData.event_url) {
-                console.log("No edit data found");
-                return;
-            }
-
-            // Populate form fields
-            const urlField = document.querySelector('input[name="event_url"]');
-            const nameField = document.querySelector('input[name="race_name"]');
-            const minAgeField = document.querySelector('input[name="min_age"]');
-            const maxAgeField = document.querySelector('input[name="max_age"]');
-            const genderField = document.querySelector('select[name="gender"]');
-            const keywordField = document.querySelector('select[name="race_keyword"]');
-            const categoryField = document.querySelector('select[name="category"]');
-            const yearsBackField = document.querySelector('input[name="years_back"]');
-
-            if (urlField) urlField.value = editData.event_url || '';
-            if (nameField) nameField.value = editData.race_name || '';
-            if (minAgeField) minAgeField.value = editData.min_age || '';
-            if (maxAgeField) maxAgeField.value = editData.max_age || '';
-
-            // Set select fields
-            if (genderField && editData.gender) {
-                genderField.value = editData.gender;
-            }
-            if (keywordField && editData.race_keyword) {
-                keywordField.value = editData.race_keyword;
-            }
-            if (categoryField && editData.category) {
-                categoryField.value = editData.category;
-            }
-            if (yearsBackField && editData.years_back) {
-                yearsBackField.value = editData.years_back;
-            }
-
-            // Highlight form to show edit mode
-            const formCard = document.querySelector('.glass-card');
-            if (formCard) {
-                formCard.style.border = '3px solid #FFD700';
-                formCard.style.boxShadow = '0 0 20px rgba(255, 215, 0, 0.3)';
-                setTimeout(() => {
-                    formCard.style.border = '';
-                    formCard.style.boxShadow = '';
-                }, 3000);
-            }
-
-            // Smooth scroll to top
-            window.scrollTo({
-                top: 0,
-                behavior: 'smooth'
-            });
-
-            console.log("Form populated from edit data:", editData);
-        }
-
-        document.addEventListener("click", function(e) {
-
-            const btn = e.target.closest(".delete-history");
-            if (!btn) return;
-
-            const id = btn.dataset.id;
-
-            if (!confirm("Delete this history record?")) return;
-
-            fetch(`/delete_history/${id}`, {
-                method: "DELETE"
-            })
-            .then(r => r.json())
-            .then(data => {
-                if (data.success) {
-                    btn.closest("tr").remove();
-                }
-            });
-
-        });
-    </script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 </head>
+
+{# Form values: from an Edit link, or the parameters of the run just completed #}
+{% set fv = edit_data or {} %}
+{% set editing = request.args.get('edit') and edit_data %}
+{% set min_age_v = fv.min_age or 40 %}
+{% set max_age_v = fv.max_age or 49 %}
+{% set gender_v = fv.gender or 'male' %}
+{% set keyword_v = (fv.race_keyword or '10')|string %}
+{% set category_v = fv.category or '10K' %}
+{% set years_v = fv.years_back or request.args.get('years_back', 5) %}
 
 <body data-analysis-done="{{ done | lower }}">
 
-<div class="app-wrapper">
-
-    <button id="theme-toggle" class="theme-toggle-btn">
-        <i class="fas fa-moon"></i>
-    </button>
-
-    <!-- HEADER -->
-    <div class="hero">
-        <h1>🏃 Best Race Results</h1>
-        <p>Professional Race Analytics Platform</p>
-        
-    </div>
-
-    <!-- MAIN CARD -->
-    <div class="glass-card">
-
-        <form method="POST" onsubmit="startLoading(); return true;" autocomplete="off">
-
-            <!-- Event Section -->
-            <div class="section">
-                <h4>Event Configuration</h4>
-
-                <!-- autocomplete="on" - to view & use recenet events URLs -->
-                <input name="event_url" class="modern-input"
-                       placeholder="Event URL"
-                       autocomplete="on"
-                       value="{{ request.args.get('event_url', '') }}"
-                       required>
-
-                <!-- autocomplete="on" - to view & use recenet events names -->
-                <input name="race_name" class="modern-input"
-                       placeholder="Race Name"
-                       autocomplete="on"
-                       value="{{ request.args.get('race_name', '') }}"
-                       required>
-            </div>
-
-            <!-- Filters -->
-            <div class="section">
-                <h4>Filters</h4>
-
-                <div class="grid-2">
-                    <input type="number" name="min_age" id="min_age"
-                           class="modern-input"
-                           placeholder="Min Age" value="40"
-                           title="Minimum age of participants to include">
-
-                    <input type="number" name="max_age" id="max_age"
-                           class="modern-input"
-                           placeholder="Max Age" value="49"
-                           title="Maximum age of participants to include">
-                </div>
-
-                <div class="age-presets">
-                    <button type="button" class="preset-btn" onclick="setAgeRange(30, 39)">30-39</button>
-                    <button type="button" class="preset-btn" onclick="setAgeRange(40, 49)">40-49</button>
-                    <button type="button" class="preset-btn" onclick="setAgeRange(50, 59)">50-59</button>
-                    <button type="button" class="preset-btn" onclick="setAgeRange(18, 59)">18-59</button>
-                </div>
-
-                <div class="grid-2">
-                    <select name="gender" class="modern-input">
-                        <option value="male">Male</option>
-                        <option value="female">Female</option>
-                    </select>
-
-                    <select name="race_keyword" class="modern-input">
-                        <option value="5">5K</option>
-                        <option value="10" selected>10K</option>
-                        <option value="15">15K</option>
-                        <option value="21">21K</option>
-                        <!-- <option value="7">7K</option> -->
-                    </select>
-                </div>
-
-                <div class="grid-2">
-                    <select name="category" class="modern-input">
-                        <option value="5K">Best 5K</option>
-                        <option value="10K" selected>Best 10K</option>
-                        <option value="21K">Best 21K</option>
-                    </select>
-
-                    <input type="number" name="years_back"
-                           class="modern-input"
-                           placeholder="Years Back" value="{{ request.args.get('years_back', '5') }}"
-                           title="Filter results from past N years (e.g., 5 for last 5 years)">
-                </div>
-            </div>
-
-            <!-- BUTTON -->
-            <button class="modern-btn" id="submit-button">
-                🚀 Run Analysis
-            </button>
-
-        </form>
-    </div>
-
-    <div id="loading">
-        <i class="fas fa-spinner fa-spin"></i>
-        Processing race data...
-
-        <div>
-            Elapsed time:
-            <span id="loading-seconds">0.0</span>s
-        </div>
-
-        <div id="current-name"></div>
-        <div id="current-time" style="margin-top: 5px; font-weight: 600; color: #28a745;"></div>
-
-        <div class="mt-2">
-            <div id="loading-step-1" class="loading-step">
-                ...Scraping participants
-            </div>
-            <div id="loading-step-2" class="loading-step">
-                ...Filtering runners
-            </div>
-            <div id="loading-step-3" class="loading-step">
-                ...Calculating best results
+<!-- ============ TOP BAR ============ -->
+<header class="topbar">
+    <div class="topbar-inner">
+        <div class="brand">
+            <div class="brand-mark"><i class="fas fa-person-running"></i></div>
+            <div>
+                <div class="brand-name">Race Analyzer</div>
+                <div class="brand-tagline">Best race results by age group</div>
             </div>
         </div>
-    </div>
-
-    {% if done %}
-
-    {% if error_message %}
-    <div class="alert alert-warning text-center mt-4">
-        ⚠ {{ error_message }}
-    </div>
-    {% endif %}
-
-    <!-- RESULTS -->
-    <div class="results-card" id="top-results">
-
-        <h2>🏆 Top 10 – {{ race_name }}</h2>
-
-        <div class="results-stats">
-
-            <span>
-                🏃 Fastest:
-                <strong>{{ fastest_time }}</strong>
-            </span>
-
-            <span>
-                📊 Avg:
-                <strong>{{ avg_time }}</strong>
-            </span>
-
-            <span>
-                👥 Total runners
-                <strong>:{{ total_runners }}</strong>
-            </span>
-
-            <span>
-                🥇 Top 3 cutoff:
-                <strong>{{ top3_cutoff }}</strong>
-            </span>
-
-        </div>
-
-        <p class="results-meta">
-        Showing best results for selected category
-        </p>
-
-        <div class="table-container">
-            {{ table_html|safe }}
-        </div>
-
-        <div class="download-wrapper text-center">
-
-            <a href="/download?path={{ download_link }}"
-            class="modern-btn run-again-btn">
-                ⬇ Download Full Excel
-            </a>
-
-            <a href="/" class="modern-btn run-again-btn">
-                🔄 Run New Analysis
-            </a>
-        </div>
-    </div>
-
-    {% endif %}
-
-    {% if history %}
-
-    <div class="history-toggle-wrapper">
-        <button class="modern-btn run-again-btn"
-                onclick="toggleHistory(); return false;"
-                id="history-toggle-btn">
-            🔽 Hide History
+        <button id="theme-toggle" class="icon-btn" type="button" title="Toggle dark mode" aria-label="Toggle dark mode">
+            <i class="fas fa-moon"></i>
         </button>
     </div>
+</header>
 
-    <div class="results-card history-wrapper" id="history-section">
-        <h2>📜 Analysis History</h2>
-            
-        <p class="history-subtitle">
-        Quickly rerun previous analyses
-        </p>
+<main class="page">
 
-        <div class="table-container">
-            <table class="table history-table">
-                <thead>
-                    <tr>
-                        <th>Date</th>
-                        <th>Race</th>
-                        <th>Category</th>
-                        <th>Age</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-
-                <tbody>
-                {% for run in history %}
-                    <tr>
-                        <td>{{ run.timestamp }}</td>
-                        <td>{{ run.race_name }}</td>
-                        <td>
-                            <span class="badge bg-primary">
-                                {{ run.race_keyword }}K
-                            </span>
-                        </td>
-
-                        <td>
-                            <span class="badge bg-secondary">
-                                {{ run.age_range }}
-                            </span>
-                        </td>
-                        <td>
-                            <div class="history-actions">
-
-                            <form action="/download" method="GET" style="display: inline-block; vertical-align: top;">
-                                <input type="hidden" name="path" value="{{ run.file }}">
-                                <button type="submit" class="modern-btn run-again-btn" title="Download Excel">
-                                    <i class="fas fa-file-excel"></i>
-                                </button>
-                            </form>
-
-                            <form method="POST" onsubmit="startLoading(); return true;" autocomplete="off" style="display: inline-block; vertical-align: top;">
-                                <input type="hidden" name="event_url" value="{{ run.event_url }}">
-                                <input type="hidden" name="race_name" value="{{ run.race_name }}">
-                                <input type="hidden" name="min_age" value="{{ run.min_age }}">
-                                <input type="hidden" name="max_age" value="{{ run.max_age }}">
-                                <input type="hidden" name="gender" value="{{ run.gender }}">
-                                <input type="hidden" name="race_keyword" value="{{ run.race_keyword }}">
-                                <input type="hidden" name="category" value="{{ run.category }}">
-                                <input type="hidden" name="years_back" value="{{ run.years_back }}">
-                                <input type="hidden" name="edit_id" value="{{ run.id }}">
-
-                                <button class="modern-btn run-again-btn" title="Run Again">
-                                    <i class="fas fa-rotate"></i>
-                                </button>
-
-                            </form>
-
-                            <a href="/?edit={{ run.id }}" class="modern-btn run-again-btn" title="Edit & Rerun" style="display: inline-block; vertical-align: top;">
-                                <i class="fas fa-edit"></i>
-                            </a>
-
-                            <button type="button"
-                                    class="modern-btn run-again-btn delete-history"
-                                    data-id="{{ run.id }}"
-                                    title="Delete"
-                                    style="display: inline-block; vertical-align: top;">
-                                <i class="fas fa-trash"></i>
-                            </button>
-
-                            </div>
-                        </td>
-                    </tr>
-                {% endfor %}
-                </tbody>
-            </table>
-        </div>
+    <div class="page-header">
+        <h1>New analysis</h1>
+        <p>Pick an event and an age group to rank participants by their best result in recent years.</p>
     </div>
 
+    {% if error_message %}
+    <div class="alert-x warning" role="alert">
+        <i class="fas fa-triangle-exclamation"></i>
+        <div>{{ error_message }}</div>
+    </div>
     {% endif %}
 
-    <!-- FOOTER -->
-    <div class="footer">
-        Built by <strong>Boaz Bilgory</strong> |
-        Version 1.1.0
+    {% if editing %}
+    <div class="alert-x info" role="status">
+        <i class="fas fa-pen-to-square"></i>
+        <div>Loaded a previous run. Adjust the parameters and click <strong>Run analysis</strong>.</div>
     </div>
+    {% endif %}
 
+    <!-- ============ FORM ============ -->
+    <form class="card-x" id="analysis-form" method="POST" action="/" autocomplete="off">
+        <div class="card-x-body">
+
+            <div class="form-section">
+                <div class="form-section-title">Event</div>
+                <div class="form-grid">
+                    <div class="field span-2">
+                        <label for="event_url">Event URL</label>
+                        <div class="input-icon">
+                            <i class="fas fa-link"></i>
+                            <input id="event_url" name="event_url" class="input" type="text" inputmode="url" dir="ltr"
+                                   placeholder="https://…"
+                                   autocomplete="on"
+                                   value="{{ fv.event_url or request.args.get('event_url', '') }}"
+                                   required>
+                        </div>
+                    </div>
+                    <div class="field span-2">
+                        <label for="race_name">Race name</label>
+                        <input id="race_name" name="race_name" class="input" dir="auto"
+                               placeholder="Used in the Excel file name and history"
+                               autocomplete="on"
+                               value="{{ fv.race_name or request.args.get('race_name', '') }}"
+                               required>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-section">
+                <div class="form-section-title">Participants</div>
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="min_age">Min age</label>
+                        <input type="number" min="0" max="120" name="min_age" id="min_age" class="input"
+                               value="{{ min_age_v }}" required>
+                    </div>
+                    <div class="field">
+                        <label for="max_age">Max age</label>
+                        <input type="number" min="0" max="120" name="max_age" id="max_age" class="input"
+                               value="{{ max_age_v }}" required>
+                    </div>
+                    <div class="field span-2">
+                        <div class="chips" role="group" aria-label="Age presets">
+                            <span class="chips-label">Presets</span>
+                            <button type="button" class="chip" data-min="30" data-max="39">30–39</button>
+                            <button type="button" class="chip" data-min="40" data-max="49">40–49</button>
+                            <button type="button" class="chip" data-min="50" data-max="59">50–59</button>
+                            <button type="button" class="chip" data-min="18" data-max="59">18–59</button>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label>Gender</label>
+                        <div class="segmented" role="radiogroup" aria-label="Gender">
+                            <input type="radio" id="gender-male" name="gender" value="male" {% if gender_v == 'male' %}checked{% endif %}>
+                            <label for="gender-male">Male</label>
+                            <input type="radio" id="gender-female" name="gender" value="female" {% if gender_v == 'female' %}checked{% endif %}>
+                            <label for="gender-female">Female</label>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="race_keyword">Race distance</label>
+                        <select id="race_keyword" name="race_keyword" class="input">
+                            {% for v in ['5', '10', '15', '21'] %}
+                            <option value="{{ v }}" {% if keyword_v == v %}selected{% endif %}>{{ v }}K</option>
+                            {% endfor %}
+                        </select>
+                        <div class="hint">The race at this event to take participants from</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-section">
+                <div class="form-section-title">Results</div>
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="category">Best-result category</label>
+                        <select id="category" name="category" class="input">
+                            {% for v in ['5K', '10K', '21K'] %}
+                            <option value="{{ v }}" {% if category_v == v %}selected{% endif %}>Best {{ v }}</option>
+                            {% endfor %}
+                        </select>
+                        <div class="hint">Distance used to compare each runner's best time</div>
+                    </div>
+                    <div class="field">
+                        <label for="years_back">Years back</label>
+                        <input type="number" min="1" max="50" id="years_back" name="years_back" class="input"
+                               value="{{ years_v }}" required>
+                        <div class="hint">Only count results from the last N years</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card-x-footer">
+            <button class="btn-x btn-primary-x btn-lg-x" id="submit-button" type="submit">
+                <i class="fas fa-play"></i> Run analysis
+            </button>
+        </div>
+    </form>
+
+    <!-- ============ RESULTS ============ -->
+    {% if done %}
+    <section class="card-x results-card" id="top-results">
+        <div class="card-x-header">
+            <div>
+                <h2 class="card-x-title"><i class="fas fa-trophy"></i> Top 10 — <span dir="auto">{{ race_name }}</span></h2>
+                <div class="card-x-subtitle">
+                    Best {{ fv.category }} · {{ 'Women' if fv.gender == 'female' else 'Men' }} {{ fv.min_age }}–{{ fv.max_age }}
+                    · last {{ fv.years_back }} years
+                </div>
+            </div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <a href="/download?path={{ download_link | urlencode }}" class="btn-x btn-primary-x">
+                    <i class="fas fa-file-excel"></i> Download Excel
+                </a>
+                <a href="/" class="btn-x btn-secondary-x">
+                    <i class="fas fa-plus"></i> New analysis
+                </a>
+            </div>
+        </div>
+
+        <div class="card-x-body">
+            <div class="stats">
+                <div class="stat">
+                    <div class="stat-label"><i class="fas fa-users"></i> Runners</div>
+                    <div class="stat-value">{{ total_runners }}</div>
+                </div>
+                <div class="stat highlight">
+                    <div class="stat-label"><i class="fas fa-bolt"></i> Fastest</div>
+                    <div class="stat-value">{{ fastest_time }}</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label"><i class="fas fa-chart-simple"></i> Average</div>
+                    <div class="stat-value">{{ avg_time }}</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label"><i class="fas fa-medal"></i> 3rd place</div>
+                    <div class="stat-value">{{ top3_cutoff }}</div>
+                </div>
+            </div>
+
+            <div class="table-wrap" dir="rtl">
+                {{ table_html|safe }}
+            </div>
+        </div>
+    </section>
+    {% endif %}
+
+    <!-- ============ HISTORY ============ -->
+    {% if history %}
+    <section class="card-x history-card" id="history-section">
+        <div class="card-x-header">
+            <div>
+                <h2 class="card-x-title">
+                    <i class="fas fa-clock-rotate-left"></i> History
+                    <span class="count-pill" id="history-count">{{ history|length }}</span>
+                </h2>
+                <div class="card-x-subtitle">Download, rerun or edit previous analyses</div>
+            </div>
+            <button type="button" class="btn-x btn-secondary-x history-toggle" id="history-toggle-btn" aria-expanded="true">
+                <i class="fas fa-chevron-down"></i> <span>Hide</span>
+            </button>
+        </div>
+
+        <div class="history-body">
+            <div class="card-x-body">
+                <div class="table-wrap">
+                    <table class="data-table history-table">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Race</th>
+                                <th>Distance</th>
+                                <th>Age group</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        {% for run in history %}
+                            <tr>
+                                <td class="num">{{ run.timestamp }}</td>
+                                <td><span dir="auto">{{ run.race_name }}</span></td>
+                                <td><span class="tag">{{ run.race_keyword }}K</span></td>
+                                <td>
+                                    <span class="tag neutral">
+                                        {{ 'W' if run.gender == 'female' else 'M' }} {{ run.age_range }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="actions">
+                                        <form action="/download" method="GET">
+                                            <input type="hidden" name="path" value="{{ run.file }}">
+                                            <button type="submit" class="btn-icon-x" title="Download Excel" aria-label="Download Excel">
+                                                <i class="fas fa-download"></i>
+                                            </button>
+                                        </form>
+
+                                        <form method="POST" action="/" class="rerun-form" autocomplete="off">
+                                            <input type="hidden" name="event_url" value="{{ run.event_url }}">
+                                            <input type="hidden" name="race_name" value="{{ run.race_name }}">
+                                            <input type="hidden" name="min_age" value="{{ run.min_age }}">
+                                            <input type="hidden" name="max_age" value="{{ run.max_age }}">
+                                            <input type="hidden" name="gender" value="{{ run.gender }}">
+                                            <input type="hidden" name="race_keyword" value="{{ run.race_keyword }}">
+                                            <input type="hidden" name="category" value="{{ run.category }}">
+                                            <input type="hidden" name="years_back" value="{{ run.years_back }}">
+                                            <input type="hidden" name="edit_id" value="{{ run.id }}">
+                                            <button type="submit" class="btn-icon-x" title="Run again" aria-label="Run again">
+                                                <i class="fas fa-rotate-right"></i>
+                                            </button>
+                                        </form>
+
+                                        <a href="/?edit={{ run.id }}" class="btn-icon-x" title="Edit &amp; rerun" aria-label="Edit and rerun">
+                                            <i class="fas fa-pen"></i>
+                                        </a>
+
+                                        <button type="button" class="btn-icon-x danger delete-history"
+                                                data-id="{{ run.id }}" title="Delete" aria-label="Delete">
+                                            <i class="fas fa-trash-can"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </section>
+    {% endif %}
+
+</main>
+
+<footer class="footer">
+    <div class="footer-inner">
+        <span>Built by <strong>Boaz Bilgory</strong></span>
+        <span>Version 1.1.0</span>
+    </div>
+</footer>
+
+<!-- ============ LOADING OVERLAY ============ -->
+<div id="loading-overlay" role="dialog" aria-modal="true" aria-labelledby="loader-title">
+    <div class="loader-card">
+        <div class="loader-head">
+            <div class="spinner"></div>
+            <div>
+                <h3 class="loader-title" id="loader-title">Analyzing race</h3>
+                <div class="loader-sub">Elapsed <span id="overlay-time">0.0</span>s · this can take a few minutes</div>
+            </div>
+        </div>
+
+        <ol class="steps">
+            <li class="step" data-step="1"><span class="step-dot">1</span> Scraping participants</li>
+            <li class="step" data-step="2"><span class="step-dot">2</span> Filtering runners</li>
+            <li class="step" data-step="3"><span class="step-dot">3</span> Fetching &amp; ranking best results</li>
+        </ol>
+
+        <div class="now-processing">
+            <div class="now-label">Now processing</div>
+            <div class="now-row">
+                <span id="overlay-participant-name" dir="auto">—</span>
+                <span id="overlay-participant-time"></span>
+            </div>
+        </div>
+
+        <div class="bar"></div>
+    </div>
 </div>
 
-<div id="loading-overlay">
-    <div class="loader-box">
+<script>
+(function () {
+    /* ---------- Theme ---------- */
+    var toggleBtn = document.getElementById("theme-toggle");
 
-        <i class="fas fa-spinner fa-spin"></i>
-        <div class="loader-spinner"></div>
+    function renderThemeIcon() {
+        var dark = document.documentElement.getAttribute("data-bs-theme") === "dark";
+        toggleBtn.innerHTML = dark ? '<i class="fas fa-sun"></i>' : '<i class="fas fa-moon"></i>';
+    }
 
-        <h3>Processing Data</h3>
+    toggleBtn.addEventListener("click", function () {
+        var next = document.documentElement.getAttribute("data-bs-theme") === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-bs-theme", next);
+        localStorage.setItem("theme", next);
+        renderThemeIcon();
+    });
+    renderThemeIcon();
 
-        <div class="loading-status">
-            <span id="overlay-step">...Initializing</span>
-        </div>
+    /* ---------- Age presets ---------- */
+    var minAge = document.getElementById("min_age");
+    var maxAge = document.getElementById("max_age");
+    var chips = document.querySelectorAll(".chip");
 
-        <div class="loading-time">
-            ⏱ <span id="overlay-time">0.0</span> seconds
-        </div>
+    function syncChips() {
+        chips.forEach(function (c) {
+            c.classList.toggle("active", c.dataset.min === minAge.value && c.dataset.max === maxAge.value);
+        });
+    }
 
-        <div class="loading-participant">
-            <span id="overlay-participant-name"></span>
-            <div id="overlay-participant-time"></div>
-        </div>
+    chips.forEach(function (c) {
+        c.addEventListener("click", function () {
+            minAge.value = c.dataset.min;
+            maxAge.value = c.dataset.max;
+            syncChips();
+        });
+    });
+    minAge.addEventListener("input", syncChips);
+    maxAge.addEventListener("input", syncChips);
+    syncChips();
 
-        <div class="loading-progress-bar">
-            <div id="progress-fill"></div>
-        </div>
+    /* ---------- Loading overlay + progress polling ---------- */
+    var loading = false;
 
-    </div>
-</div>
+    function setStep(n) {
+        document.querySelectorAll(".step").forEach(function (el) {
+            var s = parseInt(el.dataset.step, 10);
+            el.classList.toggle("done", s < n);
+            el.classList.toggle("active", s === n);
+            el.querySelector(".step-dot").innerHTML = s < n ? '<i class="fas fa-check"></i>' : s;
+        });
+    }
 
+    function showParticipant(raw) {
+        var nameEl = document.getElementById("overlay-participant-name");
+        var timeEl = document.getElementById("overlay-participant-time");
+        // Status messages ("Scraping participants...") are not participants
+        if (!raw || /\.\.\.$/.test(raw)) return;
+
+        var parts = raw.split(" - ");
+        var name = parts[0];
+        var time = parts.length > 1 ? parts[1] : "";
+
+        nameEl.textContent = name;
+        timeEl.className = "";
+        if (time === "No results" || time === "Error") {
+            timeEl.textContent = time;
+            timeEl.classList.add("bad");
+        } else if (time) {
+            timeEl.textContent = time;
+            timeEl.classList.add("ok");
+        } else {
+            timeEl.textContent = "";
+        }
+    }
+
+    function startLoading() {
+        if (loading) return;
+        loading = true;
+
+        document.getElementById("loading-overlay").style.display = "flex";
+
+        var btn = document.getElementById("submit-button");
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Running…';
+
+        var start = Date.now();
+        var timeEl = document.getElementById("overlay-time");
+        setInterval(function () {
+            timeEl.textContent = ((Date.now() - start) / 1000).toFixed(1);
+        }, 100);
+
+        setStep(1);
+        setInterval(function () {
+            fetch("/progress")
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (data.step) setStep(data.step);
+                    showParticipant(data.current_name);
+                })
+                .catch(function () { /* server busy; try again next tick */ });
+        }, 500);
+    }
+
+    document.getElementById("analysis-form").addEventListener("submit", startLoading);
+    document.querySelectorAll(".rerun-form").forEach(function (f) {
+        f.addEventListener("submit", startLoading);
+    });
+
+    // While a run is in progress, Escape would abort the page load: block it.
+    document.addEventListener("keydown", function (e) {
+        if (loading && e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    }, true);
+
+    /* ---------- Scroll to results after a run ---------- */
+    if (document.body.dataset.analysisDone === "true") {
+        var results = document.getElementById("top-results");
+        if (results) {
+            setTimeout(function () {
+                results.scrollIntoView({ behavior: "smooth", block: "start" });
+            }, 250);
+        }
+    }
+
+    /* ---------- History: collapse ---------- */
+    var historyCard = document.getElementById("history-section");
+    var historyBtn = document.getElementById("history-toggle-btn");
+
+    function renderHistoryToggle() {
+        var collapsed = historyCard.classList.contains("collapsed");
+        historyBtn.querySelector("span").textContent = collapsed ? "Show" : "Hide";
+        historyBtn.setAttribute("aria-expanded", String(!collapsed));
+    }
+
+    if (historyCard) {
+        if (localStorage.getItem("historyCollapsed") === "true") {
+            historyCard.classList.add("collapsed");
+        }
+        renderHistoryToggle();
+        historyBtn.addEventListener("click", function () {
+            var collapsed = historyCard.classList.toggle("collapsed");
+            localStorage.setItem("historyCollapsed", collapsed);
+            renderHistoryToggle();
+        });
+    }
+
+    /* ---------- History: delete ---------- */
+    document.addEventListener("click", function (e) {
+        var btn = e.target.closest(".delete-history");
+        if (!btn) return;
+        if (!confirm("Delete this history record?")) return;
+
+        fetch("/delete_history/" + encodeURIComponent(btn.dataset.id), { method: "DELETE" })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (!data.success) return;
+                btn.closest("tr").remove();
+                var left = document.querySelectorAll(".history-table tbody tr").length;
+                if (left === 0) {
+                    historyCard.remove();
+                } else {
+                    document.getElementById("history-count").textContent = left;
+                }
+            });
+    });
+})();
+</script>
 </body>
-
 </html>
-
-<!-- <div id="loading-overlay">
-    <div class="loader-box">
-        <i class="fas fa-spinner fa-spin"></i>
-        <p>...Processing</p>
-        <p>
-            Elapsed:
-            <span id="overlay-time">0.0</span>s
-        </p>
-    </div>
-</div> -->

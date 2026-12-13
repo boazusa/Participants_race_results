@@ -37,6 +37,44 @@ import sys
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
+
+def _import_with_dummy_credentials_if_missing():
+    """
+    backend.race_analyzer_new reads login_info/login.ini at import time and raises
+    FileNotFoundError if it is missing. That file is git-ignored, so on CI or a fresh
+    checkout every module importing the new engine (main_web_app, main_gui_app,
+    person_search_web_app) would fail to import.
+
+    When the file is missing, feed configparser placeholder credentials for that one
+    import. Tests never log in for real (RaceViewAPI.login is always mocked).
+    Nothing is written to disk.
+    """
+    import configparser
+
+    config_path = project_root / "login_info" / "login.ini"
+    if config_path.exists():
+        import backend.race_analyzer_new  # noqa: F401
+        return
+
+    original_read = configparser.ConfigParser.read
+
+    def fake_read(self, filenames, encoding=None):
+        self.read_dict({"login": {"email": "test@example.com",
+                                  "password": "test", "api_key": "test"}})
+        return [str(config_path)]
+
+    configparser.ConfigParser.read = fake_read
+    try:
+        import backend.race_analyzer_new  # noqa: F401
+    finally:
+        configparser.ConfigParser.read = original_read
+
+
+try:
+    _import_with_dummy_credentials_if_missing()
+except Exception as e:  # keep old tests runnable even if the new engine is broken
+    print(f"Warning: Could not import backend.race_analyzer_new: {e}")
+
 # Import project modules with error handling
 try:
     from backend.race_analyzer import best_race_results_per_participant
@@ -308,8 +346,8 @@ def race_categories():
 
 @pytest.fixture
 def mock_flask_client():
-    """Mock Flask test client."""
-    from flask_app import app
+    """Flask test client for the main web app (main_web_app.py)."""
+    from main_web_app import app
 
     app.config["TESTING"] = True
     with app.test_client() as client:
@@ -318,12 +356,101 @@ def mock_flask_client():
 
 @pytest.fixture
 def mock_single_person_flask_client():
-    """Mock single person Flask test client."""
-    from single_person_flask_app import app
+    """Flask test client for the single-person search app (person_search_web_app.py)."""
+    from person_search_web_app import app
 
     app.config["TESTING"] = True
     with app.test_client() as client:
         yield client
+
+
+@pytest.fixture
+def isolated_cwd(tmp_path, monkeypatch):
+    """
+    Run a test inside an empty temp directory.
+
+    The apps write `excel/` and `run_history.json` relative to the current
+    directory; this keeps tests away from the user's real history and files.
+    """
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+@pytest.fixture
+def best_results_df():
+    """
+    A best-results DataFrame shaped like the output of
+    backend.race_analyzer_new.best_race_results_per_participant.best_results_for_category
+    (already sorted fastest first).
+    """
+    return pd.DataFrame({
+        "first_name": ["דני", "רון", "אבי", "גל"],
+        "last_name": ["כהן", "לוי", "מזרחי", "פרץ"],
+        "event_name": ["מרוץ תל אביב", "מרוץ ירושלים", "מרוץ חיפה", "מרוץ מודיעין"],
+        "date": ["2026-02-20T08:00:00", "2025-11-01T07:30:00", "2025-03-14T07:00:00", "2024-12-27T08:00:00"],
+        "distance": [10000, 10000, 9800, 10000],
+        "תוצאה מיטבית": ["35:10", "36:02", "37:44", "39:00"],
+        "תוצאה מיטבית_שניות": [2110.0, 2162.0, 2264.0, 2340.0],
+        "pace_k": ["3:31", "3:36", "3:46", "3:54"],
+        "שם פרטי": ["דני", "רון", "אבי", "גל"],
+        "שם משפחה": ["כהן", "לוי", "מזרחי", "פרץ"],
+    })
+
+
+@pytest.fixture
+def fake_analyzer_factory(best_results_df):
+    """
+    Build a stand-in for best_race_results_per_participant that never touches the
+    network. Each call records the instance it created in `factory.instances`.
+
+    Usage:
+        cls = fake_analyzer_factory()                 # returns results, writes Excel
+        cls = fake_analyzer_factory(results=None)     # analysis finds nothing
+        cls = fake_analyzer_factory(write_excel=False)
+        cls = fake_analyzer_factory(raise_on="scrape")
+    """
+
+    def factory(results="default", write_excel=True, raise_on=None):
+        df = best_results_df if isinstance(results, str) and results == "default" else results
+
+        class FakeAnalyzer:
+            instances = []
+
+            def __init__(self, url, race_name=None, excel_path=None, years_back=5,
+                         progress_callback=None):
+                self.url = url
+                self.race_name = race_name
+                self.excel_path = excel_path
+                self.years_back = years_back
+                self.progress_callback = progress_callback
+                self.filter_kwargs = None
+                self.category = None
+                FakeAnalyzer.instances.append(self)
+
+            def scrape_participants_table(self):
+                if raise_on == "scrape":
+                    raise ValueError("Unknown event URL")
+                return pd.DataFrame({"שם פרטי": ["דני"], "שם משפחה": ["כהן"]})
+
+            def get_filtered_names(self, **kwargs):
+                self.filter_kwargs = kwargs
+                return [("דני", "כהן")]
+
+            def best_results_for_category(self, category):
+                self.category = category
+                if self.progress_callback:
+                    self.progress_callback("דני כהן - 35:10", 3)
+                if df is None:
+                    return None
+                if write_excel and self.excel_path:
+                    os.makedirs("excel", exist_ok=True)
+                    path = f"excel/2026_01_01_00_00_00_{self.race_name}_best_results_{category}.xlsx"
+                    df.to_excel(path, index=False)
+                return df
+
+        return FakeAnalyzer
+
+    return factory
 
 
 # Test data generators

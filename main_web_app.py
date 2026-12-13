@@ -145,6 +145,18 @@ def index():
         # Get years_back from URL parameter or form, default to 5
         years_back = int(request.args.get("years_back", request.form.get("years_back", 5)))
 
+        # Echo the submitted parameters back so the form keeps them after the run
+        form_values = {
+            "event_url": event_url,
+            "race_name": race_name,
+            "min_age": min_age,
+            "max_age": max_age,
+            "gender": gender,
+            "race_keyword": race_keyword,
+            "category": category,
+            "years_back": years_back,
+        }
+
         # ======= Clean up old Excel file if rerunning from history =======
         edit_id = request.form.get("edit_id")
         if edit_id:
@@ -221,6 +233,7 @@ def index():
                 done=False,
                 error_message="No runners found for the selected filters.",
                 history=load_history(),
+                edit_data=form_values,
             )
 
         output_file = "excel/" + excel_files[0]
@@ -247,6 +260,7 @@ def index():
                 done=False,
                 error_message="Excel file was not generated.",
                 history=load_history(),
+                edit_data=form_values,
             )
 
         # Load result to show top 10
@@ -311,10 +325,14 @@ def index():
         df_best = df_best.rename(columns=existing_rename)
 
         if df_best is None or df_best.empty:
-            safe_print("⚠️ No results to display")
-            top10 = "<p>No results found</p>"
+            print("⚠️ No results to display")
+            top10 = "<p style='padding:16px'>No results found</p>"
         else:
-            top10 = df_best.head(10).to_html(classes="table table-striped", index=False)
+            top10_df = df_best.head(10).copy()
+            top10_df.insert(0, "#", range(1, len(top10_df) + 1))
+            top10 = top10_df.to_html(
+                classes="data-table results-table", index=False, border=0, na_rep=""
+            )
 
         history = load_history()
 
@@ -329,6 +347,7 @@ def index():
             avg_time=avg_time,
             total_runners=total_runners,
             top3_cutoff=top3_cutoff,
+            edit_data=form_values,
         )
 
     history = load_history()

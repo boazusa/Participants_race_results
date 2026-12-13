@@ -1,5 +1,8 @@
 name: 🧪 Automated Testing
 
+# Runs the full pytest suite (tests/) on every push / PR to main and develop.
+# Same tests as tests\run_tests.bat runs locally.
+
 on:
   push:
     branches: [ main, develop ]
@@ -7,65 +10,69 @@ on:
     branches: [ main, develop ]
   workflow_dispatch:
 
+# A newer push to the same branch cancels the run that is still going.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
+    name: pytest (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
+      fail-fast: false
       matrix:
-        python-version: [3.9, '3.10', 3.11]
-    
+        # pandas==2.0.3 (requirements.txt) has no wheels for 3.12+
+        python-version: [ "3.9", "3.10", "3.11" ]
+
     steps:
     - name: 📥 Checkout code
       uses: actions/checkout@v4
-      
+
     - name: 🐍 Set up Python ${{ matrix.python-version }}
       uses: actions/setup-python@v5
       with:
         python-version: ${{ matrix.python-version }}
-        
-    - name: Cache pip dependencies
-      uses: actions/cache@v4
-      with:
-        path: ~/.cache/pip
-        key: ${{ runner.os }}-pip-${{ matrix.python-version }}-v6-${{ hashFiles('**/requirements*.txt') }}
-        restore-keys: |
-          ${{ runner.os }}-pip-${{ matrix.python-version }}-v6-
-          ${{ runner.os }}-pip-
-        
+        cache: pip
+        cache-dependency-path: requirements.txt
+
+    - name: 🖥️ Install virtual display (for the Tkinter GUI tests)
+      run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
+
     - name: 📦 Install dependencies
       run: |
         python -m pip install --upgrade pip
-        pip cache purge
-        pip install --no-cache-dir setuptools==65.5.0 wheel
-        pip install --no-cache-dir numpy==1.26.4
-        pip install --no-cache-dir pandas==2.0.3
-        pip install --no-cache-dir -r requirements.txt
-        pip install --no-cache-dir pytest pytest-cov
-        
+        pip install -r requirements.txt
+        pip install pytest-cov
+
+    # login_info/login.ini is git-ignored; tests/conftest.py supplies dummy
+    # credentials when it is missing, and all network calls are mocked.
     - name: 🧪 Run tests
       run: |
-        cd tests && python -m pytest . --tb=short --cov=best_results_3plus_or_realtiming_race --cov-report=xml --cov-report=html
-        
-    - name: Upload coverage reports to Codecov
+        xvfb-run -a python -m pytest tests \
+          --color=yes \
+          --junitxml=test-results.xml \
+          --cov=backend --cov=main_web_app --cov=main_gui_app --cov=person_search_web_app \
+          --cov-report=term --cov-report=xml --cov-report=html
+
+    - name: 📊 Upload coverage to Codecov
+      if: matrix.python-version == '3.11'
       uses: codecov/codecov-action@v4
       with:
-        file: ./coverage.xml
+        files: ./coverage.xml
         flags: unittests
         name: codecov-umbrella
         fail_ci_if_error: false
 
-    - name: Upload test results
+    - name: 📁 Upload test results
       uses: actions/upload-artifact@v4
       if: always()
       with:
         name: test-results-${{ matrix.python-version }}
         path: |
-          htmlcov/
-          coverage.xml
           test-results.xml
+          coverage.xml
+          htmlcov/
         retention-days: 30
-        
-    - name: ✅ Test Summary
-      run: |
-        echo "🎉 Test execution completed for Python ${{ matrix.python-version }}"
-        echo "📊 Check the Actions tab for detailed results"
+        if-no-files-found: ignore

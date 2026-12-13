@@ -35,9 +35,10 @@ echo   Test Framework: pytest
 echo   Configuration: tests/pytest.ini
 echo.
 echo   Available Commands:
-echo   - pytest --cov=best_results_3plus_or_realtiming_race
-echo   - pytest -m unit
-echo   - pytest -m web_scraping
-echo   - pytest tests/test_race_analysis.py -v
+echo   - pytest --cov=backend --cov=main_web_app --cov=main_gui_app  (needs pytest-cov)
+echo   - pytest -m flask        (web app routes)
+echo   - pytest -m gui          (desktop app)
+echo   - pytest -m "not gui"    (no display needed)
+echo   - pytest test_race_analyzer_new.py -v
 echo ========================================
 pause

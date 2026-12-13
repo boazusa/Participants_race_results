@@ -416,8 +416,19 @@ class best_race_results_per_participant:
                 ssl_context.check_hostname = False
                 ssl_context.verify_mode = ssl.CERT_NONE
 
+                # Prepare URL - add nocache parameter if not present
+                url_to_fetch = self.url
+                if "nocache" not in url_to_fetch:
+                    separator = "&" if "?" in url_to_fetch else "?"
+                    url_to_fetch = f"{url_to_fetch}{separator}nocache=1"
+
+                # Keep the protocol as-is (don't convert https to http)
+                # Just remove view-source: prefix if present
+                url_to_fetch = url_to_fetch.replace("view-source:", "")
+
+                safe_print(f"🌐 Fetching URL: {url_to_fetch}")
+
                 # Create request with headers
-                url_to_fetch = self.url.replace("https://", "http://")
                 req = urllib.request.Request(
                     url_to_fetch,
                     headers={
@@ -427,12 +438,14 @@ class best_race_results_per_participant:
                             "Chrome/130.0.0.0 Safari/537.36"
                         ),
                         "Accept": "*/*",
+                        "Accept-Language": "he,en-US;q=0.9,en;q=0.8",
                     }
                 )
 
                 # Open with SSL context
-                with urllib.request.urlopen(req, timeout=45, context=ssl_context) as response:
+                with urllib.request.urlopen(req, timeout=60, context=ssl_context) as response:
                     html_content = response.read().decode("utf-8", errors="replace")
+                safe_print(f"✅ Successfully fetched {len(html_content)} characters")
             except Exception as e:
                 safe_print(f"❌ Failed to fetch Modiin page: {e}")
                 safe_print("💡 Try saving the page manually (right-click -> Save As) and use file://")
