@@ -534,8 +534,26 @@ class RaceAnalyzerGUI:
         self.form_widgets.append(self.reset_button)
         self.label(actions, "Enter ↵ to run", font="small", fg=C["subtle"]).pack(side='left')
 
-        inner = tk.Frame(parent, bg=C["surface"], padx=self.px(24), pady=self.px(16))
-        inner.pack(fill='both', expand=True)
+        # Create scrollable canvas for the form
+        canvas = tk.Canvas(parent, bg=C["surface"], highlightthickness=0)
+        canvas.pack(side='left', fill='both', expand=True)
+
+        scrollbar = ttk.Scrollbar(parent, orient='vertical', command=canvas.yview)
+        scrollbar.pack(side='right', fill='y')
+        canvas.configure(yscrollcommand=scrollbar.set)
+
+        inner = tk.Frame(canvas, bg=C["surface"], padx=self.px(24), pady=self.px(16))
+        canvas_window = canvas.create_window((0, 0), window=inner, anchor='nw')
+
+        # Update scrollregion when inner frame changes size
+        inner.bind('<Configure>', lambda e: canvas.configure(scrollregion=canvas.bbox('all')))
+        canvas.bind('<Configure>', lambda e: canvas.itemconfig(canvas_window, width=e.width))
+
+        # Mouse wheel scrolling
+        def _on_mousewheel(event):
+            canvas.yview_scroll(int(-1*(event.delta/120)), "units")
+        canvas.bind_all('<MouseWheel>', _on_mousewheel)
+
         inner.grid_columnconfigure(0, weight=1, uniform='f')
         inner.grid_columnconfigure(1, weight=1, uniform='f')
 
@@ -556,6 +574,7 @@ class RaceAnalyzerGUI:
         presets_row.grid(row=5, column=0, columnspan=2, sticky='w', pady=(0, self.px(14)))
         self.label(presets_row, "Presets", font="small", fg=C["muted"]).pack(side='left', padx=(0, self.px(8)))
         self.preset_buttons = []
+        # 18-59 is a common range for many races
         for text, min_a, max_a in [('30–39', 30, 39), ('40–49', 40, 49), ('50–59', 50, 59), ('18–59', 18, 59)]:
             btn = ttk.Button(presets_row, text=text, style='Chip.TButton', cursor='hand2',
                              command=lambda ma=min_a, xa=max_a: self.set_age_range(ma, xa))
@@ -1307,6 +1326,9 @@ class RaceAnalyzerGUI:
             self.set_status(f"Analysis complete in {elapsed:.1f}s", "ok")
             self.current_participant_label.config(text="—")
             self.current_time_label.config(text="")
+            # Clear Event URL and Race Name fields
+            self.event_url_entry.delete(0, 'end')
+            self.race_name_entry.delete(0, 'end')
 
     def download_excel(self):
         """Download the Excel file"""
